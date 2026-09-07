@@ -1304,14 +1304,16 @@ function processPumpFile(file){
         if(dia) pump.dia = dia;
         newPumpData.push(pump);
 
-        // Build MOTOR_DATA entry if we have motor info
-        if(mm && !newMotorData[mm]){
-          var entry = {hp: hp};
-          if(in_mono) entry.in_mono = in_mono;
-          if(in_trif) entry.in_trif = in_trif;
-          if(is_dol)  entry.is_dol  = is_dol;
-          if(is_yd)   entry.is_yd   = is_yd;
-          newMotorData[mm] = entry;
+        // Build MOTOR_DATA entry if we have motor info. Merge across every row for
+        // this motor code (don't stop at the first one) since a motor can appear in
+        // many pump rows and the electrical data may only be filled in on one of them.
+        if(mm){
+          if(!newMotorData[mm]) newMotorData[mm] = {hp: hp};
+          var entry = newMotorData[mm];
+          if(in_mono && !entry.in_mono) entry.in_mono = in_mono;
+          if(in_trif && !entry.in_trif) entry.in_trif = in_trif;
+          if(is_dol  && !entry.is_dol)  entry.is_dol  = is_dol;
+          if(is_yd   && !entry.is_yd)   entry.is_yd   = is_yd;
         }
       }
 
@@ -2103,13 +2105,16 @@ function syncFromSheets(silent){
         if(cMat) pump.mat = cMat;
         if(cDia) pump.dia = cDia;
         newPumpData.push(pump);
-        if(cMm && !newMotorData[cMm]){
-          var me = {hp: cHp};
-          if(cInMono) me.in_mono = cInMono;
-          if(cInTrif) me.in_trif = cInTrif;
-          if(cIsDol)  me.is_dol  = cIsDol;
-          if(cIsYd)   me.is_yd   = cIsYd;
-          newMotorData[cMm] = me;
+        // Merge across every row for this motor code (don't stop at the first one) —
+        // a motor can appear in many pump rows and the current data may only be
+        // filled in on one of them further down the sheet.
+        if(cMm){
+          if(!newMotorData[cMm]) newMotorData[cMm] = {hp: cHp};
+          var me = newMotorData[cMm];
+          if(cInMono && !me.in_mono) me.in_mono = cInMono;
+          if(cInTrif && !me.in_trif) me.in_trif = cInTrif;
+          if(cIsDol  && !me.is_dol)  me.is_dol  = cIsDol;
+          if(cIsYd   && !me.is_yd)   me.is_yd   = cIsYd;
         }
       }
       if(newPumpData.length){
