@@ -2117,6 +2117,7 @@ function syncFromSheets(silent){
         // a motor can appear in many pump rows and the current data may only be
         // filled in on one of them further down the sheet.
         if(cMm){
+          if(cMm==='P8100'){ window.__debugP8100 = window.__debugP8100||[]; window.__debugP8100.push({ri:ri, cInTrif:cInTrif, cIsDol:cIsDol, cIsYd:cIsYd, cr4:cr[4], cr5:cr[5], cr6:cr[6]}); }
           if(!newMotorData[cMm]) newMotorData[cMm] = {hp: cHp};
           var me = newMotorData[cMm];
           if(cInMono && !me.in_mono) me.in_mono = cInMono;
@@ -2128,6 +2129,7 @@ function syncFromSheets(silent){
       if(newPumpData.length){
         PUMP_DATA  = newPumpData;
         MOTOR_DATA = newMotorData;
+        window.__debugP8100Final = MOTOR_DATA['P8100'];
       }
 
       // Parse MStock: row 1 has the date, rows 3+ have data
