@@ -2074,6 +2074,7 @@ function syncFromSheets(silent){
       var curvesRows = parseCSV(results[0]);
       var dataRows   = parseCSV(results[1]);
       var mstockRows = parseCSV(results[2]);
+      window.__debugRaw = {rawLen: results[0] ? results[0].length : -1, curvesRowsLen: curvesRows.length, row3: curvesRows[3], row4: curvesRows[4]};
 
       // Parse Curves: row 0=title, row 1=headers, row 2=Q values (col 9+), rows 3+=pump data
       var qVals = [];
