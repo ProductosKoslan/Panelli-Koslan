@@ -1996,27 +1996,46 @@ function parseCLNumber(raw){
 
 // Simple CSV parser that handles quoted fields
 function parseCSV(text){
+  // Proper RFC4180-style parser: walks the WHOLE text character by character so a
+  // quoted field that contains a literal newline (e.g. a multi-line note/description
+  // cell) doesn't desync every row that follows. The previous version reset its
+  // "inside quotes" state on every line independently, which corrupted the rest of
+  // the file's parsing (rows collapsing into a single field) whenever any cell had
+  // an embedded line break.
   var rows = [];
-  var lines = text.split('\n');
-  for(var i=0; i<lines.length; i++){
-    var line = lines[i].replace(/\r$/, '');
-    if(!line.trim()) continue;
-    var cells = [];
-    var inQ = false, cell = '';
-    for(var c=0; c<line.length; c++){
-      var ch = line[c];
+  var cells = [];
+  var cell = '';
+  var inQ = false;
+  var i = 0;
+  var len = text.length;
+  while(i < len){
+    var ch = text[i];
+    if(inQ){
       if(ch === '"'){
-        if(inQ && line[c+1] === '"'){ cell += '"'; c++; }
-        else inQ = !inQ;
-      } else if(ch === ',' && !inQ){
-        cells.push(cell); cell = '';
-      } else {
-        cell += ch;
+        if(text[i+1] === '"'){ cell += '"'; i += 2; continue; }
+        inQ = false; i++; continue;
       }
+      cell += ch; i++; continue;
+    } else {
+      if(ch === '"'){ inQ = true; i++; continue; }
+      if(ch === ','){ cells.push(cell); cell = ''; i++; continue; }
+      if(ch === '\r'){ i++; continue; }
+      if(ch === '\n'){
+        cells.push(cell); cell = '';
+        rows.push(cells); cells = [];
+        i++; continue;
+      }
+      cell += ch; i++; continue;
     }
+  }
+  // Flush the last cell/row if the text doesn't end with a trailing newline.
+  if(cell !== '' || cells.length){
     cells.push(cell);
     rows.push(cells);
   }
+  // Drop fully-empty rows (all cells blank) the same way the old line-based
+  // version implicitly did by skipping blank lines.
+  rows = rows.filter(function(r){ return r.some(function(c){ return String(c).trim() !== ''; }); });
   return rows;
 }
 
@@ -2074,7 +2093,6 @@ function syncFromSheets(silent){
       var curvesRows = parseCSV(results[0]);
       var dataRows   = parseCSV(results[1]);
       var mstockRows = parseCSV(results[2]);
-      window.__debugRaw = {rawLen: results[0] ? results[0].length : -1, curvesRowsLen: curvesRows.length, row3: curvesRows[3], row4: curvesRows[4]};
 
       // Parse Curves: row 0=title, row 1=headers, row 2=Q values (col 9+), rows 3+=pump data
       var qVals = [];
@@ -2118,7 +2136,6 @@ function syncFromSheets(silent){
         // a motor can appear in many pump rows and the current data may only be
         // filled in on one of them further down the sheet.
         if(cMm){
-          if(cMm==='P8100'){ window.__debugP8100 = window.__debugP8100||[]; window.__debugP8100.push({ri:ri, cInTrif:cInTrif, cIsDol:cIsDol, cIsYd:cIsYd, cr4:cr[4], cr5:cr[5], cr6:cr[6]}); }
           if(!newMotorData[cMm]) newMotorData[cMm] = {hp: cHp};
           var me = newMotorData[cMm];
           if(cInMono && !me.in_mono) me.in_mono = cInMono;
@@ -2130,7 +2147,6 @@ function syncFromSheets(silent){
       if(newPumpData.length){
         PUMP_DATA  = newPumpData;
         MOTOR_DATA = newMotorData;
-        window.__debugP8100Final = MOTOR_DATA['P8100'];
       }
 
       // Parse MStock: row 1 has the date, rows 3+ have data
@@ -2196,11 +2212,19 @@ function syncFromSheets(silent){
       if(mhEl) mhEl.textContent = PUMP_DATA.length + ' modelos disponibles — escribe para filtrar';
 
       var n = Object.keys(newData).length;
-      var nCurvas = newPumpData.length || PUMP_DATA.length;
       var syncFecha = new Date().toLocaleString('es-CL');
-      st.className='cfg-status ok'; st.style.display='block';
       var stockDateMsg = stockDate ? ' · Stock al <strong>'+stockDate+'</strong>' : '';
-      st.innerHTML = '&#10003; <strong>'+nCurvas+' curvas</strong> · <strong>'+n+' recetas</strong> sincronizadas'+stockDateMsg+' · '+syncFecha;
+      if(!newPumpData.length){
+        // The curves sync produced ZERO usable rows this time (e.g. a CSV parsing
+        // problem, or an empty/broken response) — do NOT silently fall back to the
+        // old PUMP_DATA.length and claim success. Surface it clearly instead, since
+        // a silent fallback here previously made real sync failures invisible.
+        st.className='cfg-status err'; st.style.display='block';
+        st.innerHTML = '⚠️ La sincronización de curvas trajo 0 filas válidas — se sigue usando el catálogo anterior ('+PUMP_DATA.length+' modelos). Recetas: <strong>'+n+'</strong> sincronizadas'+stockDateMsg+' · '+syncFecha;
+      } else {
+        st.className='cfg-status ok'; st.style.display='block';
+        st.innerHTML = '&#10003; <strong>'+newPumpData.length+' curvas</strong> · <strong>'+n+' recetas</strong> sincronizadas'+stockDateMsg+' · '+syncFecha;
+      }
       // Show badge in topbar
       var badge = document.getElementById('stock-date-badge');
       if(badge && stockDate){
